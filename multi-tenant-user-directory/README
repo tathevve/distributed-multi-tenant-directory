@@ -1,0 +1,67 @@
+# Multi-Tenant User Directory Service
+
+A high-performance, distributed user management system demonstrating modern backend architecture principles: **Database Sharding**, **Read-Write Splitting (Replication)**, and **NoSQL Caching**.
+
+## 🏗️ System Architecture
+
+This project implements a multi-tier data strategy to ensure scalability and data integrity:
+
+1.  **Horizontal Sharding:** Users are distributed across three primary shards (`shard_0`, `shard_1`, `shard_2`) using **Consistent Hashing** on the `tenant_id`. This prevents any single database from becoming a bottleneck.
+2.  **ACID Compliance:** All write operations use PostgreSQL transactions (`COMMIT`/`ROLLBACK`) to ensure data integrity and atomicity.
+3.  **Read-Write Splitting:** Write operations hit the Shards, while Read operations are routed to a dedicated **Replica Database**, reducing the load on the primary write nodes.
+4.  **NoSQL Caching (Redis):** To optimize performance, a **Look-aside Cache** strategy is used. Frequent reads are served from Redis, bypassing the SQL layer entirely.
+
+
+
+## 🚀 Technical Stack
+
+* **Language:** Python 3.13+
+* **Framework:** Flask
+* **Primary Databases:** PostgreSQL (Relational, ACID compliant)
+* **Cache Layer:** Redis (NoSQL, Key-Value store)
+* **Driver:** `psycopg2` (Postgres) & `redis-py`
+
+
+
+## 🛠️ Project Structure
+
+* `app.py`: REST API endpoints (`/register`, `/user`).
+* `services.py`: Core business logic, ACID transactions, and Cache-Aside logic.
+* `db_router.py`: The "Brain" of the system; handles sharding logic and connection routing.
+* `config.py`: Centralized database and cache configuration.
+* `init_db.py`: Schema initialization script.
+
+
+
+## 🚦 Testing & Validation
+
+### 1. Verification of Sharding (Write Path)
+When a user is registered, the system hashes the `tenant_id` to determine the shard.
+* **Tenant "apple"** $\rightarrow$ `shard_0`
+* **Tenant "microsoft"** $\rightarrow$ `shard_2`
+
+### 2. Verification of Replication & NoSQL (Read Path)
+The system follows a tiered retrieval process:
+1.  **Check Redis:** If found, return with `source: REDIS_CACHE`.
+2.  **Check Replica:** If not in cache, query PostgreSQL Replica and return `source: REPLICA_DB`.
+3.  **Update Cache:** After a DB hit, the data is stored in Redis for 1 hour.
+
+#### Execution Example:
+```bash
+# First Call (Hits SQL Replica)
+curl -X GET http://127.0.0.1:5000/user/apple/<USER_ID>
+# Output: { "data": {...}, "source": "REPLICA_DB" }
+
+# Second Call (Hits Redis)
+curl -X GET http://127.0.0.1:5000/user/apple/<USER_ID>
+# Output: { "data": {...}, "source": "REDIS_CACHE" }
+```
+
+
+## ⚙️ Setup Instructions
+
+1.  **Database Setup:** Create 5 PostgreSQL databases: `user_directory_primary`, `user_directory_replica`, `user_directory_shard_0`, `1`, and `2`.
+2.  **Install Dependencies:** `pip install flask psycopg2-binary redis`
+3.  **Initialize Schema:** `python init_db.py`
+4.  **Run Application:** `python app.py`
+
